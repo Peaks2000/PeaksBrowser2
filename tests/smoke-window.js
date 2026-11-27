@@ -37,6 +37,21 @@ window.addEventListener("load", () => {
       fail("The address bar or local HTTP indicator did not update");
     }
 
+    const tab = active;
+    const nextPath = "/native-navigation/https://example.test";
+    get("address").value = source.slice("http://".length) + nextPath;
+    get("address-form").requestSubmit();
+    await waitFor(() => tab.browser.currentURI?.spec === source + nextPath, "Native address dispatch did not load a schemeless web address");
+    await waitFor(() => !get("back").disabled, "Back remained disabled after navigating");
+    get("back").click();
+    await waitFor(() => tab.browser.currentURI?.spec === source + "/start", "Native back dispatch did not restore the first page");
+    await waitFor(() => !get("forward").disabled, "Forward remained disabled after going back");
+    get("forward").click();
+    await waitFor(() => tab.browser.currentURI?.spec === source + nextPath, "Native forward dispatch did not restore the next page");
+    if (runGecko(tab.browser, Command.OPEN_SETTINGS)) {
+      fail("A web view accepted a privileged Settings command");
+    }
+
     get("settings").click();
     await waitFor(() => !!active.browser.contentDocument?.getElementById("theme"), "Settings did not open in the tab");
     if (active.browser.currentURI.spec !== "about:settings") {

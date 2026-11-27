@@ -34,13 +34,13 @@ def unpack_engine(archive, temporary, architecture):
     return temporary / "firefox"
 
 
-def compile_launcher(temporary):
+def compile_native(temporary):
     target = temporary / "target"
     subprocess.run(
         ["cargo", "build", "--locked", "--release", "--target-dir", str(target)],
         cwd=PROJECT, check=True,
     )
-    return target / "release/peaksbrowser2"
+    return target / "release"
 
 
 def build(destination, archive):
@@ -52,14 +52,15 @@ def build(destination, archive):
     with tempfile.TemporaryDirectory(prefix=".peaks-build-", dir=destination.parent) as directory:
         temporary = Path(directory)
         unpacked = unpack_engine(archive, temporary, architecture)
-        launcher = compile_launcher(temporary)
+        native = compile_native(temporary)
         package = temporary / "package"
         package.mkdir()
         runtime = package / "runtime"
         runtime.mkdir()
         shutil.copytree(PROJECT / "app", package / "app")
         shutil.copy2(PROJECT / "LICENSE", package / "LICENSE")
-        shutil.copy2(launcher, package / "peaksbrowser2")
+        shutil.copy2(native / "peaksbrowser2", package / "peaksbrowser2")
+        shutil.copy2(native / "libpeaks_gecko_bridge.so", runtime)
 
         # Keep Gecko's platform binaries, security modules and toolkit archive.
         # The independent app supplies its own chrome and application manifest.

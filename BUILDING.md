@@ -15,6 +15,8 @@ The Rust launcher accepts an optional HTTP or HTTPS URL and `--profile=NAME`. It
 
 The app has its own Gecko application manifest, application ID, preferences, chrome, and profile tree. The Linux package uses Gecko's native application bootstrap and platform runtime binaries from Mozilla ESR. It ships the shared toolkit archive and excludes the Firefox desktop application archive. Gecko opens the PeaksBrowser2 interface directly and creates out-of-process browsing contexts for web pages.
 
+The build also compiles the native Rust Gecko connector. It owns the address rules, command dispatch between web and internal views, progress decisions, and connection labels. The privileged chrome adapter forwards Gecko's DOM calls and notifications across a versioned native ABI. The launcher and the connector are built together on each platform.
+
 The current runtime package uses Mozilla's desktop build as the source of Gecko binaries. Startup can emit diagnostics about Firefox-specific components compiled into that runtime whose application resources are absent. A dedicated engine build and a macOS package are future work.
 
 Gecko receives the application's HTTPS-only, local network, tracking protection, and Safe Browsing defaults. Automatic private-network exceptions use Gecko's IP-literal handling. Local DNS names such as `.local` continue to require HTTPS until an exemption can bind the DNS result to the connection. Completed downloads go through an approval prompt before a manual external opening. The Gecko download launch service rejects automatic launches. PDF rendering and site-triggered external protocols are disabled. The native PDF permission flow and Firefox WebExtension integration are unfinished.

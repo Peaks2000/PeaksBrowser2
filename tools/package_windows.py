@@ -60,7 +60,11 @@ def main():
         )
         payload = work / "payload"
         payload.mkdir()
-        shutil.copy2(target / "x86_64-pc-windows-msvc/release/peaksbrowser2.exe", payload)
+        native = target / "x86_64-pc-windows-msvc/release"
+        shutil.copy2(native / "peaksbrowser2.exe", payload)
+        runtime = payload / "runtime"
+        runtime.mkdir()
+        shutil.copy2(native / "peaks_gecko_bridge.dll", runtime)
         shutil.copytree(PROJECT / "app", payload / "app")
         for source in (PROJECT / "LICENSE", PACKAGING / "THIRD-PARTY-NOTICES.txt"):
             shutil.copy2(source, payload)

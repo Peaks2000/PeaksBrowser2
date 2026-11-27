@@ -2,11 +2,10 @@
 
 "use strict";
 
-const NS_XUL = "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
 const NS_HTML = "http://www.w3.org/1999/xhtml";
-const SETTINGS = "about:settings";
-const DOWNLOADS = "chrome://peaks/content/downloads.xhtml";
-const SYSTEM = Services.scriptSecurityManager.getSystemPrincipal();
+const {
+  Command, SETTINGS, connectionStatus, createView, observeView, runGecko, webAddress: safeWebURI,
+} = ChromeUtils.importESModule("chrome://peaks/content/gecko-bridge.sys.mjs");
 const get = id => document.getElementById(id);
 const tabs = [];
 let active = null;
@@ -15,43 +14,9 @@ let nextId = 0;
 let saveTimer;
 let addressEditing = false;
 
-function safeWebURI(input, guessScheme = false) {
-  let value = input.trim();
-  if (!value || /[\x00-\x1f\x7f]/.test(value)) {
-    return null;
-  }
-  if (guessScheme && !/^[a-z][\w+.-]*:\/\//i.test(value)) {
-    if (/^(javascript|data|file|chrome|resource|about|moz-extension|view-source):/i.test(value)) {
-      return null;
-    }
-    value = "http://" + value;
-  }
-  try {
-    const uri = Services.io.newURI(value);
-    return (uri.schemeIs("http") || uri.schemeIs("https")) && !uri.userPass ? uri : null;
-  } catch {
-    return null;
-  }
-}
-
 function defaultURL() {
   return Services.prefs.getStringPref("peaks.newTabURL") ||
     Services.prefs.getStringPref("peaks.homepage");
-}
-
-function localLiteral(host) {
-  if (host === "localhost" || host === "::1") {
-    return true;
-  }
-  if (host.includes(":")) {
-    return /^(f[cd]|fe[89ab])/i.test(host);
-  }
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
-    return false;
-  }
-  const [a, b] = host.split(".").map(Number);
-  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168);
 }
 
 function label(tab, value) {
@@ -77,16 +42,7 @@ function updateNavigation(force = false) {
   get("find").disabled = !web;
 
   const indicator = get("connection");
-  let text = "";
-  try {
-    if (web && uri?.schemeIs("http")) {
-      text = localLiteral(uri.asciiHost) ? "Local HTTP" : "HTTP";
-    }
-    if (web && uri?.schemeIs("https") &&
-        (browser.securityUI.state & Ci.nsIWebProgressListener.STATE_IS_SECURE)) {
-      text = "HTTPS";
-    }
-  } catch {}
+  const text = web ? connectionStatus(browser, uri) : "";
   indicator.textContent = text;
   indicator.hidden = !text;
 }
@@ -104,83 +60,38 @@ function queueSave() {
 }
 
 function attachBrowser(tab) {
-  const browser = document.createElementNS(NS_XUL, "browser");
-  browser.setAttribute("flex", "1");
-  browser.id = `view-${tab.id}`;
-  browser.setAttribute("hidden", "true");
-  if (tab.kind === "web") {
-    browser.setAttribute("type", "content");
-    browser.setAttribute("remote", "true");
-    browser.setAttribute("maychangeremoteness", "true");
-    if (tab.uri) {
-      const remoteType = ChromeUtils.predictRemoteTypeForURI(tab.uri, { remoteSubframes: true });
-      if (remoteType?.startsWith("web")) {
-        browser.setAttribute("remoteType", remoteType);
-      }
-    }
-  } else {
-    browser.setAttribute("type", "chrome");
-  }
+  const web = tab.kind === "web";
+  const browser = createView(document, `view-${tab.id}`, tab.uri, web);
   tab.browser = browser;
   get("views").append(browser);
-
-  if (tab.kind !== "web") {
-    const url = tab.kind === "Settings" ? SETTINGS : DOWNLOADS;
-    browser.loadURI(Services.io.newURI(url), { triggeringPrincipal: SYSTEM });
+  if (!web) {
+    runGecko(browser, tab.kind === "Settings" ? Command.OPEN_SETTINGS : Command.OPEN_DOWNLOADS);
     return;
   }
-
-  function captureTitle() {
-    const title = browser.browsingContext?.currentWindowGlobal?.documentTitle ||
-      browser.contentTitle || tab.uri?.displayHost;
-    label(tab, title);
-  }
-  const listener = {
-    QueryInterface: ChromeUtils.generateQI(["nsIWebProgressListener", "nsISupportsWeakReference"]),
-    onLocationChange(progress, request, uri) {
-      if (!progress.isTopLevel) {
-        return;
-      }
-      if (uri.schemeIs("https") || uri.schemeIs("http")) {
-        tab.uri = uri;
-      }
-      if (active === tab) {
-        updateNavigation();
-      }
-      queueSave();
+  tab.disconnect = observeView(browser, {
+    location(uri) {
+      tab.uri = uri;
     },
-    onSecurityChange() {
+    navigation() {
       if (active === tab) {
         updateNavigation();
       }
     },
-    onStateChange(progress, request, flags) {
-      if (progress.isTopLevel && flags & Ci.nsIWebProgressListener.STATE_STOP) {
-        captureTitle();
-        if (active === tab) {
-          updateNavigation();
-        }
-      }
+    title(value) {
+      label(tab, value || tab.uri?.displayHost);
     },
-  };
-  tab.listener = listener;
-  browser.addEventListener("DOMTitleChanged", captureTitle);
-  browser.addProgressListener(listener, Ci.nsIWebProgress.NOTIFY_LOCATION |
-    Ci.nsIWebProgress.NOTIFY_SECURITY | Ci.nsIWebProgress.NOTIFY_STATE_WINDOW);
+    save: queueSave,
+  });
   loadWeb(tab, tab.uri);
 }
 
 function loadWeb(tab, uri) {
-  if (!uri) {
-    return;
+  if (runGecko(tab.browser, Command.LOAD_WEB, uri)) {
+    tab.uri = uri;
+    if (tab === active) {
+      updateNavigation(true);
+    }
   }
-  tab.uri = uri;
-  if (tab === active) {
-    updateNavigation(true);
-  }
-  tab.browser.loadURI(uri, {
-    triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}),
-  });
 }
 
 function select(tab) {
@@ -221,7 +132,7 @@ function createTab(uri, { kind = "web", alias = "", foreground = true } = {}) {
   close.className = "tab-close";
   close.textContent = "×";
   close.setAttribute("aria-label", "Close tab");
-  const tab = { id, entry, selection, browser: null, listener: null, uri, kind, alias };
+  const tab = { id, entry, selection, browser: null, disconnect: null, uri, kind, alias };
   selection.addEventListener("click", () => select(tab));
   close.addEventListener("click", () => closeTab(tab));
   entry.addEventListener("contextmenu", event => {
@@ -246,9 +157,7 @@ function closeTab(tab) {
   }
   tabs.splice(index, 1);
   tab.entry.remove();
-  if (tab.listener) {
-    tab.browser.removeProgressListener(tab.listener);
-  }
+  tab.disconnect?.();
   tab.browser?.remove();
   if (active === tab) {
     active = null;
@@ -285,15 +194,8 @@ function rename(tab) {
 }
 
 function find(next, reverse = false) {
-  const finder = active?.kind === "web" ? active.browser.finder : null;
-  const value = get("find-input").value;
-  if (finder && value) {
-    if (next) {
-      finder.findAgain(reverse, false, false);
-    } else {
-      finder.fastFind(value, false, false);
-    }
-  }
+  const repeat = reverse ? Command.FIND_PREVIOUS : Command.FIND_NEXT;
+  runGecko(active?.browser, next ? repeat : Command.FIND, get("find-input").value);
 }
 
 function toggleFind() {
@@ -350,10 +252,10 @@ window.addEventListener("load", () => {
   SafeBrowsing.init();
 
   const handlers = {
-    back: () => active?.browser.goBack(),
-    forward: () => active?.browser.goForward(),
+    back: () => runGecko(active?.browser, Command.BACK),
+    forward: () => runGecko(active?.browser, Command.FORWARD),
     "new-tab": () => createTab(safeWebURI(defaultURL())),
-    reload: () => active?.kind === "web" && active.browser.reload(),
+    reload: () => runGecko(active?.browser, Command.RELOAD),
     fullscreen: () => { window.fullScreen = !window.fullScreen; updateFullscreen(); },
     find: toggleFind,
     downloads: () => internalTab("Downloads"),
@@ -394,7 +296,7 @@ window.addEventListener("load", () => {
       } else {
         createTab(uri);
       }
-      active.browser.focus();
+      runGecko(active.browser, Command.FOCUS);
     }
   });
 

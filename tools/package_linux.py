@@ -71,7 +71,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     package = args.package.resolve()
-    required = ("peaksbrowser2", "app/application.ini", "runtime/gecko-runtime", "runtime/omni.ja", "LICENSE")
+    required = ("peaksbrowser2", "app/application.ini", "runtime/gecko-runtime",
+                "runtime/libpeaks_gecko_bridge.so", "runtime/omni.ja", "LICENSE")
     if not all((package / name).is_file() for name in required):
         parser.error("Expected a built Linux PeaksBrowser2 directory")
     architecture = platform.machine()
