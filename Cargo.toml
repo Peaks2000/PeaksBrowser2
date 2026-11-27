@@ -1,0 +1,11 @@
+[package]
+name = "peaksbrowser2"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[dependencies]
+
+[profile.release]
+lto = true
+strip = true

@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>Settings</title>
+  <meta name="color-scheme" content="light dark"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src chrome:; object-src 'none'; base-uri 'none'"/>
+  <link rel="stylesheet" href="chrome://peaks/content/internal.css"/>
+</head>
+<body>
+<main>
+  <h1>Settings</h1>
+  <section>
+    <h2>Appearance</h2>
+    <label>Theme <select id="theme">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select></label>
+  </section>
+  <section>
+    <h2>General</h2>
+    <label>Homepage <input id="homepage" type="url" spellcheck="false"/></label>
+    <label>New tab URL <input id="new-tab-url" type="url" spellcheck="false"/></label>
+    <label>Restore previous tabs <input id="restore" type="checkbox"/></label>
+  </section>
+  <section>
+    <h2>Security</h2>
+    <label>HTTPS-only mode <input id="https-only" type="checkbox"/></label>
+    <label>Allow HTTP for private network IPs <input id="lan" type="checkbox"/></label>
+  </section>
+  <section>
+    <h2>Privacy</h2>
+    <label>Tracking protection <input id="tracking" type="checkbox"/></label>
+    <label>Cookies <select id="cookies">
+      <option value="5">Isolate third-party cookies</option>
+      <option value="1">Block third-party cookies</option>
+      <option value="2">Block all cookies</option>
+      <option value="0">Allow cookies</option>
+    </select></label>
+    <button id="clear-data" type="button">Clear Browsing Data…</button>
+  </section>
+  <section>
+    <h2>Downloads</h2>
+    <p id="download-path"></p>
+    <button id="choose-folder" type="button">Choose Folder…</button>
+    <label>Ask where to save <input id="ask-location" type="checkbox"/></label>
+  </section>
+</main>
+  <script src="chrome://peaks/content/preferences/preferences.js"></script>
+</body>
+</html>

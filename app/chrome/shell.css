@@ -1,0 +1,83 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. */
+
+#peaks-window {
+  color-scheme: light dark;
+  color: CanvasText;
+  background: Canvas;
+  font: message-box;
+}
+#peaks-window[appearance="light"] { color-scheme: light; }
+#peaks-window[appearance="dark"] { color-scheme: dark; }
+#peaks-window [hidden] { display: none !important; }
+
+#navigation {
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 21%, Canvas);
+  background: color-mix(in srgb, CanvasText 4%, Canvas);
+}
+#toolbar {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 4px 7px;
+  gap: 3px;
+}
+#address-form { flex: 1; min-width: 65px; margin: 0 5px; }
+#address {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 31px;
+  border: 1px solid color-mix(in srgb, CanvasText 38%, Canvas);
+  border-radius: 10px;
+  background: Field;
+  color: FieldText;
+  padding: 3px 10px;
+  font: inherit;
+}
+#connection { flex: none; font-size: 11px; margin-inline: 5px; }
+button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+button:hover { background: color-mix(in srgb, CanvasText 10%, Canvas); }
+button:active { background: color-mix(in srgb, CanvasText 16%, Canvas); }
+button:focus-visible, input:focus-visible { outline: 2px solid AccentColor; outline-offset: -2px; }
+button:disabled { opacity: .38; cursor: default; }
+#toolbar button { width: 32px; height: 30px; padding: 0; font: 20px system-ui; }
+
+#tabs { display: flex; gap: 3px; padding: 0 8px 4px; overflow-x: auto; scrollbar-width: thin; }
+.tab {
+  display: flex;
+  min-width: 98px;
+  max-width: 210px;
+  flex: 0 1 180px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+.tab.selected {
+  background: color-mix(in srgb, CanvasText 11%, Canvas);
+  border-color: color-mix(in srgb, CanvasText 17%, Canvas);
+}
+.tab-select {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  padding: 5px 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tab-close { flex: none; margin: 2px; padding: 0 6px; }
+#find-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+#find-input { min-width: 70px; max-width: 250px; flex: 1; padding: 3px 6px; }
+#find-bar button { padding: 4px 7px; }
+#full-screen-edge { position: fixed; inset: 0 0 auto; height: 4px; z-index: 10; }
+#views > browser { min-width: 0; min-height: 0; }
