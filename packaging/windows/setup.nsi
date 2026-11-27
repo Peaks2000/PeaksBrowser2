@@ -62,9 +62,12 @@ Section "PeaksBrowser2"
   File "${WINDOWS_SOURCE}\prepare-runtime.ps1"
   File "${EXTRACTOR_DIR}\7z.exe"
   File "${EXTRACTOR_DIR}\7z.dll"
-  DetailPrint "Downloading and verifying the browser runtime…"
+  DetailPrint "Downloading and verifying the browser runtime..."
+  ClearErrors
   ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\prepare-runtime.ps1" -Destination "$PLUGINSDIR\runtime" -Extractor "$PLUGINSDIR\7z.exe"' $0
+  IfErrors runtime_failed
   StrCmp $0 0 runtime_ready
+runtime_failed:
   FileOpen $1 "$PLUGINSDIR\runtime-failure.txt" r
   IfErrors +3
   FileRead $1 $2

@@ -25,10 +25,13 @@ jobs:
           python tools/package_windows.py --output build/installers
 
       - name: Test installation, browser launch, and uninstall
+        timeout-minutes: 6
         run: |
           $install = Join-Path $env:RUNNER_TEMP "peaksbrowser2-installed"
           $setup = (Get-ChildItem build/installers/*-setup.exe).FullName
+          $env:PEAKSBROWSER2_SETUP_LOG = Join-Path $env:RUNNER_TEMP "peaksbrowser2-setup.log"
           $result = Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -Wait -PassThru
+          if (Test-Path -LiteralPath $env:PEAKSBROWSER2_SETUP_LOG) { Get-Content -LiteralPath $env:PEAKSBROWSER2_SETUP_LOG }
           if ($result.ExitCode -ne 0) { throw "Setup exited with status $($result.ExitCode)" }
           foreach ($file in @("peaksbrowser2.exe", "app\application.ini", "runtime\gecko-runtime.exe", "Uninstall.exe")) {
             if (!(Test-Path -LiteralPath (Join-Path $install $file))) { throw "Setup did not install $file" }
