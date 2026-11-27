@@ -65,10 +65,11 @@ def build(destination, archive):
         # The independent app supplies its own chrome and application manifest.
         for item in unpacked.iterdir():
             if item.name in {"browser", "firefox", "firefox.sig", "application.ini",
-                              "distribution", "updater", "updater.ini", "removed-files",
+                              "distribution", "icons", "updater", "updater.ini", "removed-files",
                               "update-settings.ini", "default-browser-agent"}:
                 continue
-            target = runtime / ("gecko-runtime" if item.name == "firefox-bin" else item.name)
+            native_names = {"firefox-bin": "gecko-runtime", "firefox-bin.sig": "gecko-runtime.sig"}
+            target = runtime / native_names.get(item.name, item.name)
             if item.is_dir():
                 shutil.copytree(item, target, symlinks=True)
             else:

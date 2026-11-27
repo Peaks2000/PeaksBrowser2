@@ -342,6 +342,13 @@ function updateTheme() {
 }
 
 window.addEventListener("load", () => {
+  const { installDownloadApproval } = ChromeUtils.importESModule(
+    "chrome://peaks/content/download-approval.sys.mjs"
+  );
+  installDownloadApproval();
+  const { SafeBrowsing } = ChromeUtils.importESModule("resource://gre/modules/SafeBrowsing.sys.mjs");
+  SafeBrowsing.init();
+
   const handlers = {
     back: () => active?.browser.goBack(),
     forward: () => active?.browser.goForward(),
@@ -391,17 +398,17 @@ window.addEventListener("load", () => {
     }
   });
 
-  const commands = { t: handlers["new-tab"], w: () => closeTab(active),
-    r: handlers.reload, f: toggleFind, l: () => { get("address").focus(); get("address").select(); } };
-  window.addEventListener("keydown", event => {
-    const handler = event.key === "F11" ? handlers.fullscreen :
-      (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey ?
-        commands[event.key.toLowerCase()] : null;
-    if (handler) {
-      event.preventDefault();
-      handler();
-    }
-  }, true);
+  const keys = {
+    "new-tab": handlers["new-tab"],
+    "close-tab": () => closeTab(active),
+    reload: handlers.reload,
+    find: toggleFind,
+    address: () => { get("address").focus(); get("address").select(); },
+    fullscreen: handlers.fullscreen,
+  };
+  for (const [id, handler] of Object.entries(keys)) {
+    get(`key-${id}`).addEventListener("command", handler);
+  }
   window.addEventListener("fullscreen", updateFullscreen);
   get("full-screen-edge").addEventListener("mouseenter", () => { get("navigation").hidden = false; });
   get("navigation").addEventListener("mouseleave", () => {

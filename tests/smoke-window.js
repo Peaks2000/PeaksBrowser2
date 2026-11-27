@@ -24,6 +24,11 @@ window.addEventListener("load", () => {
       fail("Gecko site isolation or HTTPS-only mode is disabled");
     }
 
+    const { SafeBrowsing } = ChromeUtils.importESModule("resource://gre/modules/SafeBrowsing.sys.mjs");
+    if (!SafeBrowsing.initialized) {
+      fail("Gecko Safe Browsing did not initialize");
+    }
+
     await waitFor(() => active?.selection.textContent === "Standalone Gecko fixture", "Gecko did not load the fixture or update the page title");
     if (!active.browser.isRemoteBrowser || !active.browser.remoteType.startsWith("webIsolated=")) {
       fail("The web tab is outside Gecko’s isolated content process");
@@ -54,7 +59,7 @@ window.addEventListener("load", () => {
 
     get("new-tab").click();
     await waitFor(() => active.browser.currentURI.spec === source + "/new", "Custom new-tab URL did not load");
-    get("find").click();
+    get("key-find").doCommand();
     if (get("find-bar").hidden || tabs.length !== 3) {
       fail("Find bar or tab creation failed");
     }
@@ -65,12 +70,52 @@ window.addEventListener("load", () => {
     get("downloads").click();
     await waitFor(() => !!active.browser.contentDocument?.getElementById("items"), "Downloads manager did not open");
 
+    const downloadPanel = active.browser;
+    createTab(safeWebURI(source + "/download"));
+    const list = downloadPanel.contentDocument.getElementById("items");
+    await waitFor(() => list.querySelector("li progress:not([hidden])"), "No progress was shown for the active download");
+    list.querySelector("li button").click();
+    await waitFor(() => list.textContent.includes("fixture.bin · Canceled"), "Cancel did not stop the download");
+
+    createTab(safeWebURI(source + "/completed-download"));
+    await waitFor(() => list.textContent.includes("fixture.sh · Complete"), "Completed download was missing");
+    let promptShown = false;
+    const observe = {
+      observe(dialog, topic) {
+        if (topic !== "domwindowopened") {
+          return;
+        }
+        dialog.addEventListener("load", () => {
+          const panel = dialog.document.querySelector("dialog");
+          const text = dialog.document.getElementById("infoBody")?.textContent;
+          if (panel && text?.includes("fixture.sh") && text.includes("can run code")) {
+            promptShown = true;
+            panel.cancelDialog();
+          }
+        }, { once: true });
+      },
+    };
+    Services.ww.registerNotification(observe);
+    try {
+      list.querySelector("li button:not([hidden])").click();
+      await waitFor(() => promptShown, "The file-launch warning was not shown");
+    } finally {
+      Services.ww.unregisterNotification(observe);
+    }
+
     const testHost = source.replace("127.0.0.1", "no-exemption.test");
     const publicTab = createTab(safeWebURI(testHost + "/public"));
     await waitFor(() => publicTab.uri?.scheme === "https", "A hostname resolving to loopback escaped HTTPS-only mode");
 
     const redirectTab = createTab(safeWebURI(source + "/redirect-public"));
     await waitFor(() => redirectTab.uri?.scheme === "https", "A redirect to a public hostname escaped HTTPS-only mode");
+
+    const badCertificate = Services.prefs.getStringPref("peaks.test.tls");
+    const tlsTab = createTab(safeWebURI(badCertificate));
+    await waitFor(() => tlsTab.browser.documentURI?.spec.startsWith("about:certerror"), "Gecko did not report the untrusted TLS certificate");
+    if (get("connection").textContent === "HTTPS") {
+      fail("An invalid connection was displayed as secure");
+    }
 
     Services.prefs.savePrefFile(null);
     dump("PEAKS_SMOKE_PASS\n");

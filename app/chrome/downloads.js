@@ -20,8 +20,17 @@ function update(download) {
       await download.cancel();
       await download.removePartialData();
     });
-    row = { item, label, progress, cancel };
-    item.append(label, progress, cancel);
+    const open = document.createElement("button");
+    open.textContent = "Open";
+    open.type = "button";
+    open.addEventListener("click", () => {
+      download.launch({ useSystemDefault: true }).catch(error => {
+        console.error(error);
+        Services.prompt.alert(window, "Could Not Open File", "The system did not open this download.");
+      });
+    });
+    row = { item, label, progress, cancel, open };
+    item.append(label, progress, cancel, open);
     listNode.prepend(item);
     rows.set(download, row);
   }
@@ -32,6 +41,7 @@ function update(download) {
   row.progress.setAttribute("aria-label", filename);
   row.progress.hidden = download.stopped;
   row.cancel.hidden = download.stopped;
+  row.open.hidden = !download.succeeded;
   if (download.hasProgress) {
     row.progress.max = 100;
     row.progress.value = download.progress;

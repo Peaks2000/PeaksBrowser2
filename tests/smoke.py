@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
+import ssl
 import subprocess
 import tempfile
 from threading import Thread
@@ -19,6 +21,28 @@ class Fixture(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.requests.append(self.path)
+        if self.path == "/download":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="fixture.bin"')
+            self.send_header("Content-Length", str(256 * 65536))
+            self.end_headers()
+            try:
+                for _ in range(256):
+                    self.wfile.write(b"\x00" * 65536)
+                    time.sleep(.02)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+        if self.path == "/completed-download":
+            body = b"#!/bin/sh\nexit 0\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="fixture.sh"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/redirect-public":
             self.send_response(302)
             self.send_header("Location", f"http://no-exemption.test:{self.server.server_port}/public-redirect")
@@ -28,11 +52,13 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Type", "text/html")
+        if self.path == "/start":
+            self.send_header("Set-Cookie", "peaks-smoke=retained; Max-Age=3600; SameSite=Lax")
         self.end_headers()
         self.wfile.write(body)
 
 
-def check(package, temporary, server):
+def check(package, temporary, server, tls_server):
     assert not (package / "runtime/browser/omni.ja").exists(), "Firefox application archive was bundled"
     candidate = temporary / "browser"
     candidate.mkdir()
@@ -52,11 +78,17 @@ def check(package, temporary, server):
     profile = data / "PeaksBrowser2/profiles/profile-smoke"
     profile.mkdir(parents=True)
     base = f"http://127.0.0.1:{server.server_port}"
+    downloads = temporary / "downloads"
+    downloads.mkdir()
     prefs = {
         "browser.dom.window.dump.enabled": True,
+        "browser.download.dir": str(downloads),
+        "browser.download.folderList": 2,
+        "browser.download.useDownloadDir": True,
         "network.proxy.type": 0,
         "network.dns.localDomains": "no-exemption.test",
         "peaks.test.url": base,
+        "peaks.test.tls": f"https://127.0.0.1:{tls_server.server_port}/invalid-certificate",
     }
     (profile / "user.js").write_text("".join(
         f"user_pref({json.dumps(name)}, {json.dumps(value)});\n" for name, value in prefs.items()
@@ -81,12 +113,15 @@ def check(package, temporary, server):
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=12)
-    assert "/start" in server.requests and "/new" in server.requests, server.requests
+    assert {"/start", "/new", "/download"} <= set(server.requests), server.requests
     assert not any(path.startswith("/public") for path in server.requests), server.requests
     stored = (profile / "prefs.js").read_text()
     assert 'user_pref("peaks.appearance", "dark");' in stored
     assert 'user_pref("peaks.newTabURL", ' + json.dumps(base + "/new") + ');' in stored
-    print(f"Standalone Gecko, tab UI, settings, downloads UI and HTTPS checks passed in {time.monotonic() - start:.2f} s")
+    assert not tls_server.requests, "The browser accepted an untrusted TLS certificate"
+    with sqlite3.connect(profile / "cookies.sqlite") as cookies:
+        assert cookies.execute("SELECT value FROM moz_cookies WHERE name = ?", ("peaks-smoke",)).fetchone() == ("retained",)
+    print(f"Standalone Gecko, tabs, settings, downloads, file approval, HTTPS upgrades and TLS rejection passed in {time.monotonic() - start:.2f} s")
 
 
 def main():
@@ -94,15 +129,31 @@ def main():
     parser.add_argument("package", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="peaks-standalone-test-") as directory:
-        with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
-            server.requests = []
-            thread = Thread(target=server.serve_forever, daemon=True)
-            thread.start()
+        temporary = Path(directory)
+        certificate = temporary / "cert.pem"
+        key = temporary / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                        "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
+                        "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", str(key), "-out", str(certificate)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with (ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server,
+              ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as tls_server):
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certificate, key)
+            tls_server.socket = context.wrap_socket(tls_server.socket, server_side=True)
+            threads = []
+            for fixture in (server, tls_server):
+                fixture.requests = []
+                thread = Thread(target=fixture.serve_forever, daemon=True)
+                thread.start()
+                threads.append(thread)
             try:
-                check(args.package.resolve(), Path(directory), server)
+                check(args.package.resolve(), temporary, server, tls_server)
             finally:
-                server.shutdown()
-                thread.join()
+                for fixture, thread in zip((server, tls_server), threads):
+                    fixture.shutdown()
+                    thread.join()
 
 
 if __name__ == "__main__":
