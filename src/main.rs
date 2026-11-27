@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 use std::env;
 use std::ffi::OsString;
 use std::fs::DirBuilder;

@@ -1,0 +1,47 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Install NSIS
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build the setup wizard
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/package_windows.py --output build/installers
+
+      - name: Test installation, browser launch, and uninstall
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP "peaksbrowser2-installed"
+          $setup = (Get-ChildItem build/installers/*-setup.exe).FullName
+          $result = Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Setup exited with status $($result.ExitCode)" }
+          foreach ($file in @("peaksbrowser2.exe", "app\application.ini", "runtime\gecko-runtime.exe", "Uninstall.exe")) {
+            if (!(Test-Path -LiteralPath (Join-Path $install $file))) { throw "Setup did not install $file" }
+          }
+          python tests/windows-smoke.py "$install"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $result = Start-Process -FilePath (Join-Path $install "Uninstall.exe") -ArgumentList "/S" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Uninstaller exited with status $($result.ExitCode)" }
+          if (Test-Path -LiteralPath (Join-Path $install "peaksbrowser2.exe")) { throw "Uninstall left the launcher installed" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: peaksbrowser2-windows-x64
+          path: build/installers/*.exe
+          if-no-files-found: error
+          compression-level: 0

@@ -1,0 +1,9 @@
+PeaksBrowser2 is independently developed. Its source and the build instructions
+are available at https://github.com/Peaks2000/PeaksBrowser2.
+
+The platform runtime comes from Mozilla's Firefox ESR 153.8.0 release. The
+corresponding Mozilla source archive includes the upstream license notices:
+https://archive.mozilla.org/pub/firefox/releases/153.8.0esr/source/firefox-153.8.0esr.source.tar.xz
+
+Mozilla is not affiliated with or endorsing this application. The upstream files
+retain their individual software licenses and notices.

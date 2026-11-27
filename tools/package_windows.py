@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+
+import argparse
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tempfile
+import tomllib
+
+PROJECT = Path(__file__).resolve().parent.parent
+PACKAGING = PROJECT / "packaging"
+
+
+def find_tool(name, fallback):
+    path = shutil.which(name)
+    if path:
+        return Path(path)
+    if fallback.is_file():
+        return fallback
+    raise FileNotFoundError(f"Install {name} or add it to PATH")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Compile the PeaksBrowser2 Windows x64 setup wizard")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if platform.system() != "Windows" or platform.machine().lower() not in ("amd64", "x86_64"):
+        parser.error("Use a native Windows x64 build host")
+
+    program_files = Path(os.environ["ProgramFiles"])
+    program_files_x86 = Path(os.environ.get("ProgramFiles(x86)", program_files))
+    nsis = find_tool("makensis.exe", program_files_x86 / "NSIS/makensis.exe")
+    extractor = find_tool("7z.exe", program_files / "7-Zip/7z.exe")
+    if not (extractor.parent / "7z.dll").is_file():
+        parser.error("Use the full 7-Zip installation with 7z.exe and 7z.dll")
+    version = tomllib.loads((PROJECT / "Cargo.toml").read_text())["package"]["version"]
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    setup = output / f"PeaksBrowser2-{version}-windows-x64-setup.exe"
+
+    with tempfile.TemporaryDirectory(prefix="peaks-windows-packaging-") as directory:
+        work = Path(directory)
+        target = work / "cargo"
+        subprocess.run(
+            ["cargo", "build", "--locked", "--release", "--target", "x86_64-pc-windows-msvc",
+             "--target-dir", target],
+            cwd=PROJECT, check=True,
+        )
+        payload = work / "payload"
+        payload.mkdir()
+        shutil.copy2(target / "x86_64-pc-windows-msvc/release/peaksbrowser2.exe", payload)
+        shutil.copytree(PROJECT / "app", payload / "app")
+        for source in (PROJECT / "LICENSE", PACKAGING / "THIRD-PARTY-NOTICES.txt"):
+            shutil.copy2(source, payload)
+        shutil.copy2(extractor.parent / "License.txt", payload / "7-Zip-LICENSE.txt")
+        subprocess.run([
+            nsis, "/V2", f"/DAPP_VERSION={version}", f"/DSETUP_FILE={setup}",
+            f"/DPAYLOAD_DIR={payload}", f"/DWINDOWS_SOURCE={PACKAGING / 'windows'}",
+            f"/DEXTRACTOR_DIR={extractor.parent}", PACKAGING / "windows/setup.nsi",
+        ], check=True)
+    print(setup)
+
+
+if __name__ == "__main__":
+    main()
