@@ -13,9 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - name: Install NSIS
+      - name: Install NSIS and 7-Zip
         run: |
-          choco install nsis --yes --no-progress
+          choco install nsis 7zip --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build the setup wizard

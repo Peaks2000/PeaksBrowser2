@@ -33,8 +33,17 @@ def main():
     program_files = Path(os.environ["ProgramFiles"])
     program_files_x86 = Path(os.environ.get("ProgramFiles(x86)", program_files))
     nsis = find_tool("makensis.exe", program_files_x86 / "NSIS/makensis.exe")
-    extractor = find_tool("7z.exe", program_files / "7-Zip/7z.exe")
-    if not (extractor.parent / "7z.dll").is_file():
+    candidates = [
+        Path(os.environ.get("ProgramW6432", program_files)) / "7-Zip",
+        program_files / "7-Zip",
+        program_files_x86 / "7-Zip",
+    ]
+    if found := shutil.which("7z.exe"):
+        candidates.append(Path(found).parent)
+    extractor_dir = next((directory for directory in candidates
+                          if all((directory / name).is_file()
+                                 for name in ("7z.exe", "7z.dll", "License.txt"))), None)
+    if extractor_dir is None:
         parser.error("Use the full 7-Zip installation with 7z.exe and 7z.dll")
     version = tomllib.loads((PROJECT / "Cargo.toml").read_text())["package"]["version"]
     output = args.output.resolve()
@@ -55,11 +64,11 @@ def main():
         shutil.copytree(PROJECT / "app", payload / "app")
         for source in (PROJECT / "LICENSE", PACKAGING / "THIRD-PARTY-NOTICES.txt"):
             shutil.copy2(source, payload)
-        shutil.copy2(extractor.parent / "License.txt", payload / "7-Zip-LICENSE.txt")
+        shutil.copy2(extractor_dir / "License.txt", payload / "7-Zip-LICENSE.txt")
         subprocess.run([
             nsis, "/V2", f"/DAPP_VERSION={version}", f"/DSETUP_FILE={setup}",
             f"/DPAYLOAD_DIR={payload}", f"/DWINDOWS_SOURCE={PACKAGING / 'windows'}",
-            f"/DEXTRACTOR_DIR={extractor.parent}", PACKAGING / "windows/setup.nsi",
+            f"/DEXTRACTOR_DIR={extractor_dir}", PACKAGING / "windows/setup.nsi",
         ], check=True)
     print(setup)
 
