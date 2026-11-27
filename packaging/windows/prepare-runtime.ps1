@@ -46,10 +46,18 @@ try {
         }
     }
     if (!$downloaded) {
-        throw 'Mozilla’s runtime archive could not be downloaded.'
+        throw 'The runtime archive could not be downloaded from Mozilla.'
     }
     Write-SetupLog 'Verifying the Gecko runtime checksum'
-    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash -ne $expected) {
+    $sha512 = [System.Security.Cryptography.SHA512]::Create()
+    $stream = [System.IO.File]::OpenRead($archive)
+    try {
+        $actual = [System.BitConverter]::ToString($sha512.ComputeHash($stream)).Replace('-', '')
+    } finally {
+        $stream.Dispose()
+        $sha512.Dispose()
+    }
+    if ($actual -ne $expected) {
         throw 'The downloaded runtime did not match the release checksum.'
     }
 
